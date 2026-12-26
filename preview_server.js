@@ -5,7 +5,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 
 const TYPES = {".html":"text/html; charset=utf-8", ".js":"text/javascript; charset=utf-8", ".css":"text/css; charset=utf-8", ".json":"application/json; charset=utf-8"};
-const ASSETS = new Set(["index.html", "style.css", "revision_editor.js", "revision_report.js", "sequence_diff.js", "report_history.js"]);
+const ASSETS = new Set(["index.html", "style.css", "revision_editor.js", "three_way_merge.js", "revision_report.js", "sequence_diff.js", "report_history.js"]);
 
 function createServer() {
   return http.createServer(async (request, response) => {
