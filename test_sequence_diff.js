@@ -1,0 +1,11 @@
+const assert = require("node:assert/strict");
+const {inspect} = require("./sequence_diff.js");
+const {analyze} = require("./revision_report.js");
+const data = require("./examples/scenario.json");
+const snapshot = JSON.stringify(data);
+const result = inspect(data);
+assert.equal(result.lcs,1); assert.equal(result.verified,true);
+assert.deepEqual(analyze(data).engineeringAnalysis, result);
+assert.equal(JSON.stringify(data), snapshot);
+assert.doesNotThrow(() => JSON.stringify(result));
+console.log("Engineering analysis verified");
