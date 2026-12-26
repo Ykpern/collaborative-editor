@@ -1,0 +1,1 @@
+const assert=require('node:assert/strict');const {update}=require('./app');assert.deepEqual(update({rev:1,text:'a'},1,'b'),{rev:2,text:'b'});assert.throws(()=>update({rev:2,text:'b'},1,'c'));console.log('Revision tests passed');
