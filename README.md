@@ -8,20 +8,28 @@ Revision numbers help detect stale edits, while a readable diff helps explain wh
 
 The revision module compares expected and current revisions before updating saved text. The report compares old and draft lines by position. A separate LCS dynamic-programming algorithm identifies a common subsequence and derives keep, insert and delete operations, then reconstructs the draft to verify its edit script.
 
+### Longest-common-subsequence diff
+
+The LCS algorithm builds a bounded dynamic-programming table and reconstructs an edit script that can be checked against the draft.
+
 ```mermaid
 flowchart TD
-    A["Saved revision and draft"]
-    B["Validate and compare revision"]
-    C["Build LCS-based edit script"]
-    D["Diff and reconstruction report"]
-    A --> B
-    A --> C
-    B --> D
-    C --> D
-    D --> E["Inspect or export JSON"]
+    A["Saved and draft line sequences"] --> B{"Table size within analysis limit?"}
+    B -->|No| X["Reject oversized diff"]
+    B -->|Yes| C["Fill LCS table from end to start"]
+    C --> D{"Unprocessed lines remain?"}
+    D -->|No| I["Reconstruct draft from keep and insert operations"]
+    D -->|Yes| E{"Current lines equal?"}
+    E -->|Yes| F["Append keep and advance both indices"]
+    E -->|No| G{"Insertion preserves equal or greater LCS?"}
+    G -->|Yes| H["Append insert and advance draft index"]
+    G -->|No| J["Append delete and advance saved index"]
+    F --> D
+    H --> D
+    J --> D
+    I --> K["Check reconstruction against draft"]
+    K --> L["Return revision, LCS length and verification"]
 ```
-
-The two branches use the same input. `sequence_diff.js` contributes its own findings to the report assembled by `revision_report.js`, so the results can be inspected side by side.
 
 ## Getting started
 
