@@ -1,76 +1,128 @@
 # Collaborative Editor
 
-A same-origin text editor with cross-tab synchronization and revision conflict detection.
+[![Tests](https://github.com/Ykpern/collaborative-editor/actions/workflows/tests.yml/badge.svg)](https://github.com/Ykpern/collaborative-editor/actions/workflows/tests.yml)
 
-## Overview
+Revision numbers help detect stale edits, while a readable diff helps explain what changed. This local editor demonstrates both ideas without pretending to provide live multi-user synchronization.
 
-Edit a shared draft across tabs in the same browser. It uses localStorage storage events; remote collaboration, user authentication and CRDT merging are not included.
+## How it works
 
-## Architecture
+The revision module compares expected and current revisions before updating saved text. The report compares old and draft lines by position. A separate LCS dynamic-programming algorithm identifies a common subsequence and derives keep, insert and delete operations, then reconstructs the draft to verify its edit script.
 
-The frontend consists of semantic HTML, responsive CSS, and a JavaScript model. Pure state-management or validation functions are exported for automated tests. Browser event handlers interact directly with the rendered interface.
+```mermaid
+flowchart TD
+    A["Saved revision and draft"]
+    B["Validate and compare revision"]
+    C["Build LCS-based edit script"]
+    D["Diff and reconstruction report"]
+    A --> B
+    A --> C
+    B --> D
+    C --> D
+    D --> E["Inspect or export JSON"]
+```
+
+The two branches use the same input. `sequence_diff.js` contributes its own findings to the report assembled by `revision_report.js`, so the results can be inspected side by side.
 
 ## Getting started
 
-From the repository root:
+**Requirements:** Node.js 22 and a modern browser. The repository has no third-party package installation step.
 
 ```sh
-python -m http.server 8000 --bind 127.0.0.1
+git clone https://github.com/Ykpern/collaborative-editor.git
+cd collaborative-editor
 ```
 
-Open http://127.0.0.1:8000 in a modern browser. The app does not require npm dependencies.
+Start the local preview server:
 
-## Project layout
+```sh
+node preview_server.js 8000
+```
 
-| File | Purpose |
-|---|---|
-| index.html | Application layout |
-| style.css | Responsive styling |
-| revision_editor.js | Core logic and interface handlers |
-| test_revision_editor.js | Automated model tests |
+Visit <http://127.0.0.1:8000>. Use the application controls or sample data as appropriate, select **Generate report** in the reporting panel and export the report as JSON. Generate a second report to inspect field-level changes.
 
-## Testing
+The reporting function can also run directly against the fixture without a browser:
+
+```sh
+node -e "const {analyze}=require('./revision_report.js'); console.log(JSON.stringify(analyze(require('./examples/scenario.json')),null,2))"
+```
+
+## Input and sample results
+
+`saved` contains a revision number and text; `draft` is the proposed document string.
+
+| Field | Shape in the fixture |
+| --- | --- |
+| `saved` | object (2 keys) |
+| `draft` | string |
+
+The shipped input in `examples/scenario.json` is reproduced below.
+
+```json
+{
+  "saved": {
+    "rev": 4,
+    "text": "first\nsecond"
+  },
+  "draft": "first\nchanged\nthird"
+}
+```
+
+### What to look for in the report
+
+The values below come from an actual local run of the shipped fixture. Arrays and long objects are summarized where necessary; the full command output contains every field. Timings, random IDs or platform-dependent measurements can vary.
+
+| Result field | Meaning | Sample result |
+| --- | --- | --- |
+| `unsaved` | Whether line changes exist | `true` |
+| `engineeringAnalysis.lcs` | Common subsequence length | `1` |
+| `engineeringAnalysis.verified` | Edit script reconstructs draft | `true` |
+
+The `engineeringAnalysis` section comes from `sequence_diff.js`. It uses the assumptions described in the implementation notes above.
+
+### Experiment
+
+Insert a line in the middle rather than replacing it. Compare positional changes with the LCS edit script.
+
+## Repository map
+
+| File or directory | Responsibility |
+| --- | --- |
+| [`revision_editor.js`](revision_editor.js) | Validate and compare revision. |
+| [`revision_report.js`](revision_report.js) | Parse the current scenario and assemble the primary and independent reports. |
+| [`sequence_diff.js`](sequence_diff.js) | Build LCS-based edit script. |
+| [`examples/scenario.json`](examples/scenario.json) | Reproducible input used by the report and tests. |
+| `index.html` / `style.css` | Browser interface and responsive styling. |
+| `report_history.js` | Bounded in-memory report snapshots and field-level diff. |
+| `preview_server.js` | Loopback preview with a static asset allowlist and health endpoint. |
+| `test_*` | Standalone core tests plus scenario, analysis and integration verification. |
+| `.github/workflows/tests.yml` | CI commands for the repository. |
+
+## Preview and report history
+
+The preview server binds to loopback and serves a fixed set of application files. `GET /api/health` provides a simple local health response. The application runs in the browser, where the reporter keeps a bounded history of up to ten snapshots in memory and computes added, removed or changed fields (including numeric deltas). The history is discarded on page reload.
+
+## Tests
+
+The scenario and `sequence_diff.js` tests check sample-specific behavior, the merged report and preservation of the input. The report-controller test uses a minimal DOM adapter, while the preview-server test makes real loopback HTTP requests. Report-history tests verify snapshots and field differences.
+
+A regression check from [`test_sequence_diff.js`](test_sequence_diff.js) pins the following sample expectations (excerpt):
+
+```javascript
+assert.equal(result.lcs,1);
+assert.equal(result.verified,true);
+```
+
+Run the same standalone test scripts configured in GitHub Actions:
 
 ```sh
 node test_revision_editor.js
+node test_revision_report.js
+node test_ui.js
+node test_sequence_diff.js
+node test_preview_server.js
+node test_report_history.js
 ```
 
-The test suite validates the core domain logic independently of the browser. Browser interaction requires manual smoke testing.
+## Scope and trade-offs
 
-## Limitations and extensions
-
-Edit a shared draft across tabs in the same browser. It uses localStorage storage events; remote collaboration, user authentication and CRDT merging are not included. Potential extensions include improved accessibility, end-to-end browser tests and a production backend when relevant.
-
-## Advanced reporting dashboard
-
-Compare the unsaved editor contents against the saved revision, summarize added, removed and changed lines, and report the precise saved revision.
-
-The additional report panel reads the application's current local state, processes it through an independent data analysis module, and offers an explicit JSON export. No external network requests are required by this feature.
-
-Run both test suites:
-
-    node test_revision_editor.js
-    node test_revision_report.js
-
-The advanced logic lives in revision_report.js, the reproducible input in examples/scenario.json, and the independent verification in test_revision_report.js.
-
-The browser-side reporting events can additionally be verified with node test_ui.js. This test exercises the report generation and export controls through a minimal DOM adapter; real browser/device compatibility still requires manual testing.
-
-## Domain-specific architecture
-
-**Longest-common-subsequence edit script with verified reconstruction.** The independent `sequence_diff.js` analysis runs on the browser's current state and on the sample fixture, with results included under `engineeringAnalysis` in the reporting panel. No external services or dependencies are needed.
-
-| Module | Responsibility |
-|---|---|
-| `revision_editor.js` | Domain model and interactive application |
-| `revision_report.js` | JSON reporting and export orchestration |
-| `sequence_diff.js` | Longest-common-subsequence edit script with verified reconstruction |
-| `test_revision_editor.js`, `test_revision_report.js` | Core and report checks |
-| `test_sequence_diff.js` | Domain behavior, integration and input immutability |
-| `test_ui.js` | Browser report-controller verification |
-
-Run the new analysis suite with `node test_sequence_diff.js`. The report panel exercises the same function directly in the browser.
-
-## Local preview and report comparisons
-
-Run `node preview_server.js 8000` and open http://127.0.0.1:8000. The loopback preview server serves an explicit asset allowlist and a health endpoint; it does not expose the repository directory. Report generation also maintains an in-memory, bounded history in `report_history.js`. Generate two reports to inspect added, removed and changed fields, including numerical deltas. The history is discarded on reload. `test_preview_server.js` exercises real HTTP requests and `test_report_history.js` verifies snapshot and diff behavior.
+The editor is local and uses a bounded quadratic diff on line sequences. There is no real server conflict resolver, CRDT or OT implementation.
