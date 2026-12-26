@@ -1,12 +1,56 @@
 # Collaborative Editor
 
-[![Tests](https://github.com/Ykpern/collaborative-editor/actions/workflows/tests.yml/badge.svg)](https://github.com/Ykpern/collaborative-editor/actions/workflows/tests.yml)
-
 Revision numbers help detect stale edits, while a readable diff helps explain what changed. This local editor demonstrates both ideas without pretending to provide live multi-user synchronization.
 
-## How it works
+[![Tests](https://github.com/Ykpern/collaborative-editor/actions/workflows/tests.yml/badge.svg)](https://github.com/Ykpern/collaborative-editor/actions/workflows/tests.yml)
+
+## Run the application
+
+**Runtime:** Node.js 22 and a modern browser; no npm installation required.
+
+```sh
+git clone https://github.com/Ykpern/collaborative-editor.git
+cd collaborative-editor
+node preview_server.js 8000
+```
+
+Open <http://127.0.0.1:8000>, use the application controls and select **Generate report** in the reporting panel. For a direct terminal run of the sample:
+
+```sh
+node -e "const {analyze}=require('./revision_report.js'); console.log(JSON.stringify(analyze(require('./examples/scenario.json')),null,2))"
+```
+
+## A draft with one retained line
+
+Saved revision four contains two lines. The draft retains the first, changes the second and adds a third. The LCS has length one and its edit script reconstructs the draft exactly.
+
+- Whether line changes exist: `true` (`unsaved`)
+- Common subsequence length: `1` (`engineeringAnalysis.lcs`)
+- Edit script reconstructs draft: `true` (`engineeringAnalysis.verified`)
+
+Input from [`examples/scenario.json`](examples/scenario.json):
+
+```json
+{
+  "saved": {
+    "rev": 4,
+    "text": "first\nsecond"
+  },
+  "draft": "first\nchanged\nthird"
+}
+```
+
+`saved` contains a revision number and text; `draft` is the proposed document string.
+
+## Try it yourself
+
+Insert a line in the middle rather than replacing it. Compare positional changes with the LCS edit script.
+
+## Revision validation before editing
 
 The revision module compares expected and current revisions before updating saved text. The report compares old and draft lines by position. A separate LCS dynamic-programming algorithm identifies a common subsequence and derives keep, insert and delete operations, then reconstructs the draft to verify its edit script.
+
+A revision check detects a stale save attempt; a diff explains what changed. LCS provides keep/insert/delete operations instead of assuming line numbers always correspond after an insertion.
 
 ### Longest-common-subsequence diff
 
@@ -31,96 +75,23 @@ flowchart TD
     K --> L["Return revision, LCS length and verification"]
 ```
 
-## Getting started
+## Implementation entry points
 
-**Requirements:** Node.js 22 and a modern browser. The repository has no third-party package installation step.
+- [`revision_editor.js`](revision_editor.js) — Validate and compare revision. Code: `update`, `initialize`, `get`, `reload`.
+- [`revision_report.js`](revision_report.js) — Diff and reconstruction report (scenario orchestration). Code: `baseAnalyze`, `analyze`, `readData`.
+- [`sequence_diff.js`](sequence_diff.js) — Build LCS-based edit script. Code: `inspect`.
 
-```sh
-git clone https://github.com/Ykpern/collaborative-editor.git
-cd collaborative-editor
-```
+## Report snapshots
 
-Start the local preview server:
+Generate another report after editing a scenario. [`report_history.js`](report_history.js) compares changed, added and removed fields, including numeric deltas. Ten in-memory snapshots maximum; reload clears them. [`preview_server.js`](preview_server.js) serves [`index.html`](index.html), [`style.css`](style.css) and `GET /api/health`.
 
-```sh
-node preview_server.js 8000
-```
+## What this prototype does not provide
 
-Visit <http://127.0.0.1:8000>. Use the application controls or sample data as appropriate, select **Generate report** in the reporting panel and export the report as JSON. Generate a second report to inspect field-level changes.
+The editor is local and uses a bounded quadratic diff on line sequences. There is no real server conflict resolver, CRDT or OT implementation.
 
-The reporting function can also run directly against the fixture without a browser:
+## Automated checks
 
-```sh
-node -e "const {analyze}=require('./revision_report.js'); console.log(JSON.stringify(analyze(require('./examples/scenario.json')),null,2))"
-```
-
-## Input and sample results
-
-`saved` contains a revision number and text; `draft` is the proposed document string.
-
-| Field | Shape in the fixture |
-| --- | --- |
-| `saved` | object (2 keys) |
-| `draft` | string |
-
-The shipped input in `examples/scenario.json` is reproduced below.
-
-```json
-{
-  "saved": {
-    "rev": 4,
-    "text": "first\nsecond"
-  },
-  "draft": "first\nchanged\nthird"
-}
-```
-
-### What to look for in the report
-
-The values below come from an actual local run of the shipped fixture. Arrays and long objects are summarized where necessary; the full command output contains every field. Timings, random IDs or platform-dependent measurements can vary.
-
-| Result field | Meaning | Sample result |
-| --- | --- | --- |
-| `unsaved` | Whether line changes exist | `true` |
-| `engineeringAnalysis.lcs` | Common subsequence length | `1` |
-| `engineeringAnalysis.verified` | Edit script reconstructs draft | `true` |
-
-The `engineeringAnalysis` section comes from `sequence_diff.js`. It uses the assumptions described in the implementation notes above.
-
-### Experiment
-
-Insert a line in the middle rather than replacing it. Compare positional changes with the LCS edit script.
-
-## Repository map
-
-| File or directory | Responsibility |
-| --- | --- |
-| [`revision_editor.js`](revision_editor.js) | Validate and compare revision. |
-| [`revision_report.js`](revision_report.js) | Parse the current scenario and assemble the primary and independent reports. |
-| [`sequence_diff.js`](sequence_diff.js) | Build LCS-based edit script. |
-| [`examples/scenario.json`](examples/scenario.json) | Reproducible input used by the report and tests. |
-| `index.html` / `style.css` | Browser interface and responsive styling. |
-| `report_history.js` | Bounded in-memory report snapshots and field-level diff. |
-| `preview_server.js` | Loopback preview with a static asset allowlist and health endpoint. |
-| `test_*` | Standalone core tests plus scenario, analysis and integration verification. |
-| `.github/workflows/tests.yml` | CI commands for the repository. |
-
-## Preview and report history
-
-The preview server binds to loopback and serves a fixed set of application files. `GET /api/health` provides a simple local health response. The application runs in the browser, where the reporter keeps a bounded history of up to ten snapshots in memory and computes added, removed or changed fields (including numeric deltas). The history is discarded on page reload.
-
-## Tests
-
-The scenario and `sequence_diff.js` tests check sample-specific behavior, the merged report and preservation of the input. The report-controller test uses a minimal DOM adapter, while the preview-server test makes real loopback HTTP requests. Report-history tests verify snapshots and field differences.
-
-A regression check from [`test_sequence_diff.js`](test_sequence_diff.js) pins the following sample expectations (excerpt):
-
-```javascript
-assert.equal(result.lcs,1);
-assert.equal(result.verified,true);
-```
-
-Run the same standalone test scripts configured in GitHub Actions:
+Commands in [GitHub Actions](.github/workflows/tests.yml):
 
 ```sh
 node test_revision_editor.js
@@ -131,6 +102,9 @@ node test_preview_server.js
 node test_report_history.js
 ```
 
-## Scope and trade-offs
+[`test_sequence_diff.js`](test_sequence_diff.js) checks the sample invariants, including:
 
-The editor is local and uses a bounded quadratic diff on line sequences. There is no real server conflict resolver, CRDT or OT implementation.
+```javascript
+assert.equal(result.lcs,1);
+assert.equal(result.verified,true);
+```
